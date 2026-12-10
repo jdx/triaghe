@@ -250,3 +250,52 @@ test('a Worker with no token says so on the board', async () => {
   assert.equal(view.sync.error, 'GITHUB_TOKEN is not set');
   assert.equal(view.sync.tick_at, T(9));
 });
+
+test('Done works, and mirrors to GitHub, on a Worker that cannot ingest', async () => {
+  const { db, gh, env, run, put } = setup();
+  put(issue('jdx/mise', 13, 'alice', T(8)));
+  gh.feed.push(notification(113, 'jdx/mise', 'Issue', 13, T(8)));
+  await run(at(9));
+  assert.deepEqual(db.inbox(), ['jdx/mise#13']);
+
+  // The owner variable goes missing after the inbox was filled.
+  delete env.TRIAGHE_OWNER;
+  env.GITHUB_SYNC_DONE = 'true';
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push(`${init.method || 'GET'} ${new URL(url).pathname}`);
+    return new Response(null, { status: 205 });
+  };
+  try {
+    waited.length = 0;
+    const res = await api(env, 'POST', '/api/done', { items: [{ id: 'jdx/mise#13', at: T(8) }] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(db.inbox(), []);
+    await Promise.all(waited);
+    assert.deepEqual(calls, ['DELETE /notifications/threads/113']);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a failed mirror to GitHub does not fail the Done', async () => {
+  const { db, gh, env, run, put } = setup();
+  put(issue('jdx/mise', 14, 'alice', T(8)));
+  gh.feed.push(notification(114, 'jdx/mise', 'Issue', 14, T(8)));
+  await run(at(9));
+  env.GITHUB_SYNC_DONE = 'true';
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+  try {
+    waited.length = 0;
+    const res = await api(env, 'POST', '/api/done', { items: [{ id: 'jdx/mise#14', at: T(8) }] });
+    assert.equal(res.status, 200);
+    await Promise.all(waited);
+    assert.deepEqual(db.inbox(), []);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

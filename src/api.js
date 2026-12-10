@@ -4,7 +4,7 @@
  */
 
 import { canWrite } from './access.js';
-import { config, iso } from './config.js';
+import { iso, mirrorsDone } from './config.js';
 import { INBOX, UNREAD, getMeta } from './db.js';
 import { GitHub } from './github.js';
 import { prepare, run } from './ingest.js';
@@ -130,10 +130,9 @@ export async function handleApi(request, env, ctx, identity) {
   }
   for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
 
-  if (action.done) {
-    const cfg = config(env);
-    if (cfg.syncDone && env.GITHUB_TOKEN) ctx.waitUntil(mirrorDone(env, items.map((i) => i.id)));
-  }
+  // The marks are committed. Nothing from here on may fail the request, or the
+  // board would report "nothing was changed" about a change that was made.
+  if (action.done && mirrorsDone(env)) ctx.waitUntil(mirrorDone(env, items.map((i) => i.id)).catch(() => {}));
   return json(200, { ok: true, count: items.length });
 }
 

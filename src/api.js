@@ -7,7 +7,7 @@ import { canWrite } from './access.js';
 import { config, iso } from './config.js';
 import { INBOX, UNREAD, getMeta } from './db.js';
 import { GitHub } from './github.js';
-import { run } from './ingest.js';
+import { prepare, run } from './ingest.js';
 
 const MAX_ITEMS = 500;
 const SYNC_MIN_GAP_MS = 15_000;
@@ -71,11 +71,20 @@ export async function handleApi(request, env, ctx, identity) {
   if (!canWrite(identity, env)) return json(403, { error: 'this identity is read-only' });
 
   if (route === 'POST /api/sync') {
+    // A pass that cannot start is a failed request, every time it is asked for.
+    // It is checked before the cooldown, which exists to spare GitHub's rate
+    // limit: a failed start never reaches GitHub, and it records a pass time of
+    // its own that the cooldown would otherwise mistake for a pass that ran.
+    try {
+      prepare(env);
+    } catch {
+      return json(503, await run(env));
+    }
     const { last_tick_at } = await getMeta(env.DB, ['last_tick_at']);
     if (last_tick_at && Date.now() - Date.parse(last_tick_at) < SYNC_MIN_GAP_MS) return json(200, { skipped: true });
+    // A pass that ran and hit errors along the way is not a failed request: its
+    // report says what happened.
     const report = await run(env);
-    // A pass that could not start is a failed request. One that ran and hit
-    // errors along the way is not: its report says what happened.
     return json(report.fatal ? 503 : 200, report);
   }
 

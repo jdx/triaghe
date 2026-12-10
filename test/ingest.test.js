@@ -206,12 +206,18 @@ test('a Worker with no owner says so on the board, and a manual sync fails loudl
   const view = await res.json();
   assert.equal(view.sync.error, 'TRIAGHE_OWNER is not set');
   assert.equal(view.owner, null);
-  const sync = await api(env, 'POST', '/api/sync', {});
-  assert.equal(sync.status, 503);
-  assert.deepEqual((await sync.json()).errors, ['TRIAGHE_OWNER is not set']);
+  // The failed start above recorded a pass time. Asking again, straight away
+  // and at any wall-clock time, must not read that as "a pass just ran".
+  for (const attempt of [1, 2]) {
+    const sync = await api(env, 'POST', '/api/sync', {});
+    assert.equal(sync.status, 503, `attempt ${attempt}`);
+    const report = await sync.json();
+    assert.deepEqual(report.errors, ['TRIAGHE_OWNER is not set']);
+    assert.equal(report.skipped, undefined);
+  }
 });
 
-test('a manual sync that runs answers 200 with its report', async () => {
+test('a manual sync that runs answers 200 with its report, then cools down', async () => {
   const { env } = setup();
   const original = globalThis.fetch;
   // The API builds its own GitHub client, so stand in for the network.
@@ -225,6 +231,11 @@ test('a manual sync that runs answers 200 with its report', async () => {
     const report = await sync.json();
     assert.deepEqual(report.errors, []);
     assert.equal(report.fatal, undefined);
+    // That pass was stamped with the real clock, so a second request right
+    // behind it is inside the cooldown whenever this test runs.
+    const again = await api(env, 'POST', '/api/sync', {});
+    assert.equal(again.status, 200);
+    assert.deepEqual(await again.json(), { skipped: true });
   } finally {
     globalThis.fetch = original;
   }

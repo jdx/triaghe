@@ -22,6 +22,11 @@ const SWEEP_EVERY_MS = 5 * 60_000;
 const OVERLAP_MS = 60_000;
 const LOCK_MS = 5 * 60_000;
 
+/** What a pass needs from `env`. Throws, naming what is missing, if it cannot start. */
+export function prepare(env) {
+  return { cfg: config(env), gh: new GitHub(env.GITHUB_TOKEN) };
+}
+
 /**
  * Run one pass from the Worker's `env`.
  *
@@ -32,8 +37,7 @@ const LOCK_MS = 5 * 60_000;
 export async function run(env, nowDate = new Date()) {
   let cfg, gh;
   try {
-    cfg = config(env);
-    gh = new GitHub(env.GITHUB_TOKEN);
+    ({ cfg, gh } = prepare(env));
   } catch (err) {
     const now = iso(nowDate);
     const message = String(err?.message || err);

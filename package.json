@@ -8,8 +8,8 @@
     "dev": "wrangler dev --test-scheduled",
     "test": "node --test",
     "deploy": "wrangler deploy",
-    "migrate": "wrangler d1 migrations apply triaghe --remote",
-    "migrate:local": "wrangler d1 migrations apply triaghe --local"
+    "migrate": "wrangler d1 migrations apply triaghe-v2 --remote",
+    "migrate:local": "wrangler d1 migrations apply triaghe-v2 --local"
   },
   "devDependencies": {
     "wrangler": "^4.164.0"

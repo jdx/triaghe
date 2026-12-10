@@ -19,8 +19,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "triaghe",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_name": "triaghe-v2",
+      "database_id": "ae8bfe23-4d30-42fe-8206-5015589fc1bf",
       "migrations_dir": "migrations"
     }
   ],

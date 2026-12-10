@@ -102,7 +102,7 @@ You need a Cloudflare account with a zone, and Node 26 (`mise install`).
 1. Create the database and put its id in `wrangler.jsonc`:
 
    ```bash
-   npx wrangler d1 create triaghe
+   npx wrangler d1 create triaghe-v2
    npm run migrate
    ```
 

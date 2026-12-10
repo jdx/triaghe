@@ -7,7 +7,7 @@ import { canWrite } from './access.js';
 import { config, iso } from './config.js';
 import { INBOX, UNREAD, getMeta } from './db.js';
 import { GitHub } from './github.js';
-import { tick } from './ingest.js';
+import { run } from './ingest.js';
 
 const MAX_ITEMS = 500;
 const SYNC_MIN_GAP_MS = 15_000;
@@ -71,8 +71,7 @@ export async function handleApi(request, env, ctx, identity) {
   if (route === 'POST /api/sync') {
     const { last_tick_at } = await getMeta(env.DB, ['last_tick_at']);
     if (last_tick_at && Date.now() - Date.parse(last_tick_at) < SYNC_MIN_GAP_MS) return json(200, { skipped: true });
-    const cfg = config(env);
-    return json(200, await tick(env, cfg, new GitHub(env.GITHUB_TOKEN)));
+    return json(200, await run(env));
   }
 
   const actions = {

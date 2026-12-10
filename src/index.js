@@ -5,9 +5,7 @@
 
 import { verifyAccess } from './access.js';
 import { handleApi } from './api.js';
-import { config } from './config.js';
-import { GitHub } from './github.js';
-import { tick } from './ingest.js';
+import { run } from './ingest.js';
 
 const SECURITY_HEADERS = {
   // No inline script or style, no third-party origins. Text written by
@@ -47,7 +45,7 @@ export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       (async () => {
-        const report = await tick(env, config(env), new GitHub(env.GITHUB_TOKEN));
+        const report = await run(env);
         if (report.errors.length) console.error('ingest', JSON.stringify(report));
         else console.log('ingest', JSON.stringify(report));
       })(),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleApi } from '../src/api.js';
-import { tick } from '../src/ingest.js';
+import { run as runFromEnv, tick } from '../src/ingest.js';
 import { cfg, comment, createDb, discussion, fakeGitHub, issue, notification, pr } from './helpers.js';
 
 const at = (h, m = 0) => new Date(`2026-12-10T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`);
@@ -194,4 +194,14 @@ test('passes do not overlap, and a dead pass does not block forever', async () =
   await db.prepare(`UPDATE meta SET value = ? WHERE key = 'lock_until'`).bind(T(9, 30)).run();
   assert.equal((await run(at(9, 20))).skipped, 'another pass is running');
   assert.equal((await run(at(9, 31))).skipped, undefined);
+});
+
+test('a Worker with no token says so on the board', async () => {
+  const { env } = setup();
+  delete env.GITHUB_TOKEN;
+  const report = await runFromEnv(env, at(9));
+  assert.deepEqual(report.errors, ['GITHUB_TOKEN is not set']);
+  const view = await (await api(env, 'GET', '/api/threads')).json();
+  assert.equal(view.sync.error, 'GITHUB_TOKEN is not set');
+  assert.equal(view.sync.tick_at, T(9));
 });

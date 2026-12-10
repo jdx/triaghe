@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { handleApi } from '../src/api.js';
-import { tick } from '../src/ingest.js';
+import { run as runFromEnv, tick } from '../src/ingest.js';
 import { cfg, comment, createDb, discussion, fakeGitHub, issue, notification, pr } from './helpers.js';
 
 const at = (h, m = 0) => new Date(`2026-12-10T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`);
@@ -194,4 +194,108 @@ test('passes do not overlap, and a dead pass does not block forever', async () =
   await db.prepare(`UPDATE meta SET value = ? WHERE key = 'lock_until'`).bind(T(9, 30)).run();
   assert.equal((await run(at(9, 20))).skipped, 'another pass is running');
   assert.equal((await run(at(9, 31))).skipped, undefined);
+});
+
+test('a Worker with no owner says so on the board, and a manual sync fails loudly', async () => {
+  const { env } = setup();
+  delete env.TRIAGHE_OWNER;
+  const report = await runFromEnv(env, at(9));
+  assert.deepEqual(report.errors, ['TRIAGHE_OWNER is not set']);
+  const res = await api(env, 'GET', '/api/threads');
+  assert.equal(res.status, 200);
+  const view = await res.json();
+  assert.equal(view.sync.error, 'TRIAGHE_OWNER is not set');
+  assert.equal(view.owner, null);
+  // The failed start above recorded a pass time. Asking again, straight away
+  // and at any wall-clock time, must not read that as "a pass just ran".
+  for (const attempt of [1, 2]) {
+    const sync = await api(env, 'POST', '/api/sync', {});
+    assert.equal(sync.status, 503, `attempt ${attempt}`);
+    const report = await sync.json();
+    assert.deepEqual(report.errors, ['TRIAGHE_OWNER is not set']);
+    assert.equal(report.skipped, undefined);
+  }
+});
+
+test('a manual sync that runs answers 200 with its report, then cools down', async () => {
+  const { env } = setup();
+  const original = globalThis.fetch;
+  // The API builds its own GitHub client, so stand in for the network.
+  globalThis.fetch = async (url) =>
+    String(url).includes('/notifications')
+      ? new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+      : Response.json({ data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+  try {
+    const sync = await api(env, 'POST', '/api/sync', {});
+    assert.equal(sync.status, 200);
+    const report = await sync.json();
+    assert.deepEqual(report.errors, []);
+    assert.equal(report.fatal, undefined);
+    // That pass was stamped with the real clock, so a second request right
+    // behind it is inside the cooldown whenever this test runs.
+    const again = await api(env, 'POST', '/api/sync', {});
+    assert.equal(again.status, 200);
+    assert.deepEqual(await again.json(), { skipped: true });
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a Worker with no token says so on the board', async () => {
+  const { env } = setup();
+  delete env.GITHUB_TOKEN;
+  const report = await runFromEnv(env, at(9));
+  assert.deepEqual(report.errors, ['GITHUB_TOKEN is not set']);
+  const view = await (await api(env, 'GET', '/api/threads')).json();
+  assert.equal(view.sync.error, 'GITHUB_TOKEN is not set');
+  assert.equal(view.sync.tick_at, T(9));
+});
+
+test('Done works, and mirrors to GitHub, on a Worker that cannot ingest', async () => {
+  const { db, gh, env, run, put } = setup();
+  put(issue('jdx/mise', 13, 'alice', T(8)));
+  gh.feed.push(notification(113, 'jdx/mise', 'Issue', 13, T(8)));
+  await run(at(9));
+  assert.deepEqual(db.inbox(), ['jdx/mise#13']);
+
+  // The owner variable goes missing after the inbox was filled.
+  delete env.TRIAGHE_OWNER;
+  env.GITHUB_SYNC_DONE = 'true';
+  const calls = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push(`${init.method || 'GET'} ${new URL(url).pathname}`);
+    return new Response(null, { status: 205 });
+  };
+  try {
+    waited.length = 0;
+    const res = await api(env, 'POST', '/api/done', { items: [{ id: 'jdx/mise#13', at: T(8) }] });
+    assert.equal(res.status, 200);
+    assert.deepEqual(db.inbox(), []);
+    await Promise.all(waited);
+    assert.deepEqual(calls, ['DELETE /notifications/threads/113']);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('a failed mirror to GitHub does not fail the Done', async () => {
+  const { db, gh, env, run, put } = setup();
+  put(issue('jdx/mise', 14, 'alice', T(8)));
+  gh.feed.push(notification(114, 'jdx/mise', 'Issue', 14, T(8)));
+  await run(at(9));
+  env.GITHUB_SYNC_DONE = 'true';
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('network down');
+  };
+  try {
+    waited.length = 0;
+    const res = await api(env, 'POST', '/api/done', { items: [{ id: 'jdx/mise#14', at: T(8) }] });
+    assert.equal(res.status, 200);
+    await Promise.all(waited);
+    assert.deepEqual(db.inbox(), []);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

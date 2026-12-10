@@ -8,9 +8,10 @@
  * inputs can overlap, repeat or arrive out of order without consequence.
  */
 
-import { iso } from './config.js';
+import { config, iso } from './config.js';
 import { ENRICHABLE, INBOX, getMeta, rowsById, runBatch, saveFacts, saveNotification, setMeta } from './db.js';
 import { factsFromNode, threadRef } from './facts.js';
+import { GitHub } from './github.js';
 import { UNREADABLE_AFTER, absorb, absorbSweep, blankRow, derive, markGone, settle } from './state.js';
 
 const REFRESH_BATCH = 10;
@@ -20,6 +21,31 @@ const STALE_AFTER_MS = 10 * 60_000;
 const SWEEP_EVERY_MS = 5 * 60_000;
 const OVERLAP_MS = 60_000;
 const LOCK_MS = 5 * 60_000;
+
+/** What a pass needs from `env`. Throws, naming what is missing, if it cannot start. */
+export function prepare(env) {
+  return { cfg: config(env), gh: new GitHub(env.GITHUB_TOKEN) };
+}
+
+/**
+ * Run one pass from the Worker's `env`.
+ *
+ * A Worker that cannot even start a pass (no token, no owner) records why, so
+ * the board says what is wrong instead of sitting on "waiting for the first
+ * sync" while the reason scrolls past in a log nobody is reading.
+ */
+export async function run(env, nowDate = new Date()) {
+  let cfg, gh;
+  try {
+    ({ cfg, gh } = prepare(env));
+  } catch (err) {
+    const now = iso(nowDate);
+    const message = String(err?.message || err);
+    await setMeta(env.DB, { last_tick_at: now, last_error: message });
+    return { now, polled: 0, swept: 0, refreshed: 0, errors: [message], fatal: true };
+  }
+  return tick(env, cfg, gh, nowDate);
+}
 
 /**
  * One pass. Each step is independent: a failure in one is recorded and the

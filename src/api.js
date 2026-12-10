@@ -4,10 +4,10 @@
  */
 
 import { canWrite } from './access.js';
-import { config, iso } from './config.js';
+import { iso, mirrorsDone } from './config.js';
 import { INBOX, UNREAD, getMeta } from './db.js';
 import { GitHub } from './github.js';
-import { tick } from './ingest.js';
+import { prepare, run } from './ingest.js';
 
 const MAX_ITEMS = 500;
 const SYNC_MIN_GAP_MS = 15_000;
@@ -30,7 +30,9 @@ export async function handleApi(request, env, ctx, identity) {
   if (route === 'GET /api/threads') {
     const view = url.searchParams.get('view') || 'inbox';
     if (!VIEWS[view]) return json(400, { error: `unknown view: ${view}` });
-    const cfg = config(env);
+    // Deliberately not `config(env)`: a Worker with no owner set cannot ingest,
+    // and this is the request that has to tell the board so.
+    const owner = String(env.TRIAGHE_OWNER || '').trim().toLowerCase() || null;
     const [rows, counts, meta] = await Promise.all([
       env.DB.prepare(VIEWS[view]).all(),
       env.DB.prepare(
@@ -44,7 +46,7 @@ export async function handleApi(request, env, ctx, identity) {
     ]);
     return json(200, {
       view,
-      owner: cfg.owner,
+      owner,
       now,
       can_write: canWrite(identity, env),
       counts: { inbox: counts.inbox, unread: counts.unread, ready: counts.ready },
@@ -69,10 +71,21 @@ export async function handleApi(request, env, ctx, identity) {
   if (!canWrite(identity, env)) return json(403, { error: 'this identity is read-only' });
 
   if (route === 'POST /api/sync') {
+    // A pass that cannot start is a failed request, every time it is asked for.
+    // It is checked before the cooldown, which exists to spare GitHub's rate
+    // limit: a failed start never reaches GitHub, and it records a pass time of
+    // its own that the cooldown would otherwise mistake for a pass that ran.
+    try {
+      prepare(env);
+    } catch {
+      return json(503, await run(env));
+    }
     const { last_tick_at } = await getMeta(env.DB, ['last_tick_at']);
     if (last_tick_at && Date.now() - Date.parse(last_tick_at) < SYNC_MIN_GAP_MS) return json(200, { skipped: true });
-    const cfg = config(env);
-    return json(200, await tick(env, cfg, new GitHub(env.GITHUB_TOKEN)));
+    // A pass that ran and hit errors along the way is not a failed request: its
+    // report says what happened.
+    const report = await run(env);
+    return json(report.fatal ? 503 : 200, report);
   }
 
   const actions = {
@@ -117,10 +130,9 @@ export async function handleApi(request, env, ctx, identity) {
   }
   for (let i = 0; i < stmts.length; i += 40) await env.DB.batch(stmts.slice(i, i + 40));
 
-  if (action.done) {
-    const cfg = config(env);
-    if (cfg.syncDone && env.GITHUB_TOKEN) ctx.waitUntil(mirrorDone(env, items.map((i) => i.id)));
-  }
+  // The marks are committed. Nothing from here on may fail the request, or the
+  // board would report "nothing was changed" about a change that was made.
+  if (action.done && mirrorsDone(env)) ctx.waitUntil(mirrorDone(env, items.map((i) => i.id)).catch(() => {}));
   return json(200, { ok: true, count: items.length });
 }
 

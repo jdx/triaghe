@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const cfg = { owner: 'jdx', scope: 'user:jdx', bots: new Set(['jdxbot']), syncDone: false };
+export const cfg = { owner: 'jdx', scope: 'user:jdx', bots: new Set(['jdxbot']) };
 
 /** Enough of D1's API, over an in-memory SQLite, for ingest and the API to run. */
 export function createDb() {

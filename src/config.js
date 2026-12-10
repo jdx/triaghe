@@ -39,9 +39,17 @@ export function config(env) {
     /** Search qualifier that selects the repositories whose open PRs are swept. */
     scope: String(env.TRIAGHE_SCOPE || `user:${owner}`),
     bots: new Set([...KNOWN_BOT_USERS, ...list(env.TRIAGHE_BOTS)]),
-    /** Mirror a Done here onto GitHub's own notification inbox. */
-    syncDone: env.GITHUB_SYNC_DONE === 'true',
   };
+}
+
+/**
+ * Should a Done here also be marked Done in GitHub's own inbox?
+ *
+ * Asked on its own rather than through `config`: the owner pressing Done must
+ * work on a Worker that is otherwise misconfigured for ingest.
+ */
+export function mirrorsDone(env) {
+  return env.GITHUB_SYNC_DONE === 'true' && !!env.GITHUB_TOKEN;
 }
 
 /**

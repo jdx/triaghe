@@ -30,7 +30,9 @@ export async function handleApi(request, env, ctx, identity) {
   if (route === 'GET /api/threads') {
     const view = url.searchParams.get('view') || 'inbox';
     if (!VIEWS[view]) return json(400, { error: `unknown view: ${view}` });
-    const cfg = config(env);
+    // Deliberately not `config(env)`: a Worker with no owner set cannot ingest,
+    // and this is the request that has to tell the board so.
+    const owner = String(env.TRIAGHE_OWNER || '').trim().toLowerCase() || null;
     const [rows, counts, meta] = await Promise.all([
       env.DB.prepare(VIEWS[view]).all(),
       env.DB.prepare(
@@ -44,7 +46,7 @@ export async function handleApi(request, env, ctx, identity) {
     ]);
     return json(200, {
       view,
-      owner: cfg.owner,
+      owner,
       now,
       can_write: canWrite(identity, env),
       counts: { inbox: counts.inbox, unread: counts.unread, ready: counts.ready },
@@ -71,7 +73,10 @@ export async function handleApi(request, env, ctx, identity) {
   if (route === 'POST /api/sync') {
     const { last_tick_at } = await getMeta(env.DB, ['last_tick_at']);
     if (last_tick_at && Date.now() - Date.parse(last_tick_at) < SYNC_MIN_GAP_MS) return json(200, { skipped: true });
-    return json(200, await run(env));
+    const report = await run(env);
+    // A pass that could not start is a failed request. One that ran and hit
+    // errors along the way is not: its report says what happened.
+    return json(report.fatal ? 503 : 200, report);
   }
 
   const actions = {

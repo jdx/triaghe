@@ -196,6 +196,40 @@ test('passes do not overlap, and a dead pass does not block forever', async () =
   assert.equal((await run(at(9, 31))).skipped, undefined);
 });
 
+test('a Worker with no owner says so on the board, and a manual sync fails loudly', async () => {
+  const { env } = setup();
+  delete env.TRIAGHE_OWNER;
+  const report = await runFromEnv(env, at(9));
+  assert.deepEqual(report.errors, ['TRIAGHE_OWNER is not set']);
+  const res = await api(env, 'GET', '/api/threads');
+  assert.equal(res.status, 200);
+  const view = await res.json();
+  assert.equal(view.sync.error, 'TRIAGHE_OWNER is not set');
+  assert.equal(view.owner, null);
+  const sync = await api(env, 'POST', '/api/sync', {});
+  assert.equal(sync.status, 503);
+  assert.deepEqual((await sync.json()).errors, ['TRIAGHE_OWNER is not set']);
+});
+
+test('a manual sync that runs answers 200 with its report', async () => {
+  const { env } = setup();
+  const original = globalThis.fetch;
+  // The API builds its own GitHub client, so stand in for the network.
+  globalThis.fetch = async (url) =>
+    String(url).includes('/notifications')
+      ? new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+      : Response.json({ data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } });
+  try {
+    const sync = await api(env, 'POST', '/api/sync', {});
+    assert.equal(sync.status, 200);
+    const report = await sync.json();
+    assert.deepEqual(report.errors, []);
+    assert.equal(report.fatal, undefined);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('a Worker with no token says so on the board', async () => {
   const { env } = setup();
   delete env.GITHUB_TOKEN;

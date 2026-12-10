@@ -38,7 +38,7 @@ export async function run(env, nowDate = new Date()) {
     const now = iso(nowDate);
     const message = String(err?.message || err);
     await setMeta(env.DB, { last_tick_at: now, last_error: message });
-    return { now, polled: 0, swept: 0, refreshed: 0, errors: [message] };
+    return { now, polled: 0, swept: 0, refreshed: 0, errors: [message], fatal: true };
   }
   return tick(env, cfg, gh, nowDate);
 }

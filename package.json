@@ -1,0 +1,17 @@
+{
+  "name": "triaghe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "test": "node --test",
+    "deploy": "wrangler deploy",
+    "migrate": "wrangler d1 migrations apply triaghe --remote",
+    "migrate:local": "wrangler d1 migrations apply triaghe --local"
+  },
+  "devDependencies": {
+    "wrangler": "^4.164.0"
+  }
+}

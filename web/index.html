@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>triaghe</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-issue" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="1.75" fill="currentColor"/></symbol>
+    <symbol id="i-pr" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.75"/><circle cx="4" cy="12.5" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M4 5.25v5.5M12 10.75V7a2.5 2.5 0 0 0-2.5-2.5H8"/><path d="M9.75 2.5 7.75 4.5l2 2"/></g></symbol>
+    <symbol id="i-discussion" viewBox="0 0 16 16"><path d="M2.75 3.25h10.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8.5l-3.25 2.5v-2.5h-2.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-release" viewBox="0 0 16 16"><path d="M2.25 2.25h5.5l6 6-5.5 5.5-6-6v-5.5Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="5.5" cy="5.5" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-other" viewBox="0 0 16 16"><path d="M8 2a4 4 0 0 0-4 4v2.5L2.75 11h10.5L12 8.5V6a4 4 0 0 0-4-4ZM6.5 13.25a1.5 1.5 0 0 0 3 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="m3 8.5 3.25 3.25L13 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <div id="app">
+    <nav id="side" aria-label="Views">
+      <h1>triaghe</h1>
+      <ul id="views"></ul>
+      <h2 id="repos-title">Repositories</h2>
+      <ul id="repos"></ul>
+      <p id="sync" role="status"></p>
+    </nav>
+    <main>
+      <header id="bar">
+        <h2 id="heading"></h2>
+        <input id="filter" type="search" placeholder="Filter" aria-label="Filter threads" autocomplete="off" spellcheck="false">
+        <button id="sort" type="button"></button>
+        <button id="group" type="button"></button>
+        <button id="refresh" type="button" title="Check GitHub now (r)">Refresh</button>
+        <button id="help-open" type="button" title="Keyboard shortcuts (?)">?</button>
+      </header>
+      <div id="list" aria-live="off"></div>
+    </main>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog id="help">
+    <h2>Keyboard</h2>
+    <dl>
+      <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next, previous</dd>
+      <dt><kbd>Enter</kbd> <kbd>o</kbd></dt><dd>Open on GitHub (marks it read)</dd>
+      <dt><kbd>e</kbd></dt><dd>Done</dd>
+      <dt><kbd>u</kbd></dt><dd>Undo the last Done</dd>
+      <dt><kbd>Shift</kbd>+<kbd>i</kbd></dt><dd>Mark read</dd>
+      <dt><kbd>Shift</kbd>+<kbd>u</kbd></dt><dd>Mark unread</dd>
+      <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Inbox, Ready to merge, Done, Everything</dd>
+      <dt><kbd>/</kbd></dt><dd>Filter</dd>
+      <dt><kbd>s</kbd> <kbd>g</kbd></dt><dd>Flip sort order, toggle grouping</dd>
+      <dt><kbd>r</kbd></dt><dd>Check GitHub now</dd>
+    </dl>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

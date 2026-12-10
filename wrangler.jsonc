@@ -1,0 +1,53 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "triaghe",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+
+  // Cloudflare Access sits in front of the custom domain and nowhere else, so
+  // the Worker must not also be reachable on workers.dev or on preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // The custom domain is attached in the Cloudflare dashboard, so a deploy
+  // needs no zone-level permission.
+
+  // Every response, asset or API, goes through the Worker: one place checks the
+  // Access token and one place sets the security headers.
+  "assets": { "directory": "./web", "binding": "ASSETS", "run_worker_first": true },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "triaghe",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "triggers": { "crons": ["* * * * *"] },
+
+  "vars": {
+    // Whose inbox this is.
+    "TRIAGHE_OWNER": "jdx",
+    // Repositories whose open pull requests are swept for CI and merge state.
+    "TRIAGHE_SCOPE": "user:jdx",
+    // Automation that posts under an ordinary user account (GitHub Apps are
+    // detected on their own). Comma separated.
+    "TRIAGHE_BOTS": "jdxbot,mise-en-dev",
+    // Pressing Done here also marks the thread Done in GitHub's inbox.
+    "GITHUB_SYNC_DONE": "true",
+    // Cloudflare Access: <team>.cloudflareaccess.com, and the Application
+    // Audience tag of the Access app in front of this Worker. Not secrets.
+    "ACCESS_TEAM_DOMAIN": "noisy-shadow-bb87.cloudflareaccess.com",
+    "ACCESS_AUD": "d267e3c667b289cf100d032a9982883f718ef8fb25bbedf4a74b422d751cd882"
+  },
+
+  // Secrets, set with `wrangler secret put`:
+  //   GITHUB_TOKEN  classic personal access token: `notifications`, plus `repo`
+  //                 to cover private repositories
+  //   OWNER_EMAIL   the one address allowed to press Done (optional; without it
+  //                 anyone Access lets in may)
+
+  "observability": { "enabled": true }
+}
